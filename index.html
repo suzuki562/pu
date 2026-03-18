@@ -2,22 +2,62 @@
 <html lang="ja">
 <head>
     <meta charset="UTF-8">
-    <title>Puyo Puyo Clone</title>
+    <title>Puyo Puyo Clone - Start Button</title>
     <style>
-        body { background: #222; color: white; text-align: center; font-family: sans-serif; }
-        canvas { border: 4px solid #fff; background: #000; margin-top: 20px; }
-        .info { margin-top: 10px; font-size: 1.2rem; }
+        body { background: #222; color: white; text-align: center; font-family: 'Arial', sans-serif; overflow: hidden; }
+        #game-container { position: relative; display: inline-block; margin-top: 20px; }
+        canvas { border: 4px solid #fff; background: #000; display: block; }
+        .info { margin-top: 10px; font-size: 1.5rem; font-weight: bold; }
+        
+        /* スタート画面のオーバーレイ */
+        #overlay {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0, 0, 0, 0.7);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 10;
+        }
+        button {
+            padding: 15px 30px;
+            font-size: 1.2rem;
+            font-weight: bold;
+            color: white;
+            background: #ff4757;
+            border: none;
+            border-radius: 50px;
+            cursor: pointer;
+            transition: 0.2s;
+            box-shadow: 0 4px 15px rgba(255, 71, 87, 0.4);
+        }
+        button:hover { background: #ff6b81; transform: scale(1.1); }
+        .controls { font-size: 0.9rem; color: #ccc; margin-top: 15px; }
     </style>
 </head>
 <body>
-    <h1>PUYO PUYO Clone</h1>
-    <canvas id="gameCanvas" width="240" height="480"></canvas>
+    <h1>PUYO PUYO</h1>
+    
+    <div id="game-container">
+        <canvas id="gameCanvas" width="240" height="480"></canvas>
+        
+        <div id="overlay">
+            <button id="startBtn">START GAME</button>
+            <div class="controls">
+                ← → : 移動 / ↑ : 回転 / ↓ : 加速
+            </div>
+        </div>
+    </div>
+
     <div class="info">Score: <span id="score">0</span></div>
 
     <script>
         const canvas = document.getElementById('gameCanvas');
         const ctx = canvas.getContext('2d');
         const scoreElement = document.getElementById('score');
+        const overlay = document.getElementById('overlay');
+        const startBtn = document.getElementById('startBtn');
 
         const ROWS = 12;
         const COLS = 6;
@@ -26,7 +66,21 @@
 
         let board = Array.from({ length: ROWS }, () => Array(COLS).fill(0));
         let score = 0;
-        let currentPuyo = { x: 2, y: 0, colors: [1, 2], rot: 0 }; // 0: 縦, 1: 横...
+        let currentPuyo = null;
+        let gameInterval = null;
+        let isPlaying = false;
+
+        function initGame() {
+            board = Array.from({ length: ROWS }, () => Array(COLS).fill(0));
+            score = 0;
+            scoreElement.innerText = "0";
+            isPlaying = true;
+            overlay.style.display = 'none'; // ボタンを隠す
+            createPuyo();
+            if(gameInterval) clearInterval(gameInterval);
+            gameInterval = setInterval(drop, 800);
+            draw();
+        }
 
         function createPuyo() {
             currentPuyo = {
@@ -34,34 +88,46 @@
                 colors: [Math.floor(Math.random() * 5) + 1, Math.floor(Math.random() * 5) + 1],
                 rot: 0
             };
-            if (board[0][2] !== 0) { // ゲームオーバー判定
-                alert("Game Over! Score: " + score);
-                board = Array.from({ length: ROWS }, () => Array(COLS).fill(0));
-                score = 0;
+            if (board[0][2] !== 0) {
+                gameOver();
             }
+        }
+
+        function gameOver() {
+            isPlaying = false;
+            clearInterval(gameInterval);
+            overlay.style.display = 'flex';
+            startBtn.innerText = "RETRY?";
+            alert("Game Over! Score: " + score);
         }
 
         function draw() {
             ctx.clearRect(0, 0, canvas.width, canvas.height);
-            // 盤面の描画
             board.forEach((row, y) => row.forEach((val, x) => {
                 if (val) drawCircle(x, y, val);
             }));
-            // 操作中のぷよ描画
-            drawCircle(currentPuyo.x, currentPuyo.y, currentPuyo.colors[0]);
-            let subPos = getSubPuyoPos();
-            drawCircle(subPos.x, subPos.y, currentPuyo.colors[1]);
+            if(currentPuyo) {
+                drawCircle(currentPuyo.x, currentPuyo.y, currentPuyo.colors[0]);
+                let subPos = getSubPuyoPos();
+                drawCircle(subPos.x, subPos.y, currentPuyo.colors[1]);
+            }
         }
 
         function drawCircle(x, y, colorIdx) {
+            if(y < 0) return;
             ctx.fillStyle = COLORS[colorIdx];
             ctx.beginPath();
-            ctx.arc(x * SIZE + SIZE/2, y * SIZE + SIZE/2, SIZE/2 - 2, 0, Math.PI * 2);
+            ctx.arc(x * SIZE + SIZE/2, y * SIZE + SIZE/2, SIZE/2 - 3, 0, Math.PI * 2);
+            ctx.fill();
+            // ハイライト（少しぷよぷよっぽく）
+            ctx.fillStyle = "rgba(255,255,255,0.3)";
+            ctx.beginPath();
+            ctx.arc(x * SIZE + SIZE/3, y * SIZE + SIZE/3, SIZE/8, 0, Math.PI * 2);
             ctx.fill();
         }
 
         function getSubPuyoPos() {
-            const offsets = [[0, -1], [1, 0], [0, 1], [-1, 0]]; // 上、右、下、左
+            const offsets = [[0, -1], [1, 0], [0, 1], [-1, 0]];
             return { x: currentPuyo.x + offsets[currentPuyo.rot][0], y: currentPuyo.y + offsets[currentPuyo.rot][1] };
         }
 
@@ -69,11 +135,12 @@
             const offsets = [[0, -1], [1, 0], [0, 1], [-1, 0]];
             const sx = nx + offsets[nrot][0];
             const sy = ny + offsets[nrot][1];
-            return (nx >= 0 && nx < COLS && ny < ROWS && board[ny][nx] === 0 &&
+            return (nx >= 0 && nx < COLS && ny < ROWS && (ny < 0 || board[ny][nx] === 0) &&
                     sx >= 0 && sx < COLS && sy < ROWS && (sy < 0 || board[sy][sx] === 0));
         }
 
         function drop() {
+            if (!isPlaying) return;
             if (canMove(currentPuyo.x, currentPuyo.y + 1, currentPuyo.rot)) {
                 currentPuyo.y++;
             } else {
@@ -85,39 +152,4 @@
         function fixPuyo() {
             board[currentPuyo.y][currentPuyo.x] = currentPuyo.colors[0];
             const sub = getSubPuyoPos();
-            if (sub.y >= 0) board[sub.y][sub.x] = currentPuyo.colors[1];
-            
-            applyGravity();
-            checkChain();
-            createPuyo();
-        }
-
-        function applyGravity() {
-            for (let x = 0; x < COLS; x++) {
-                let emptyRow = ROWS - 1;
-                for (let y = ROWS - 1; y >= 0; y--) {
-                    if (board[y][x] !== 0) {
-                        let temp = board[y][x];
-                        board[y][x] = 0;
-                        board[emptyRow][x] = temp;
-                        emptyRow--;
-                    }
-                }
-            }
-        }
-
-        function checkChain() {
-            let toErase = [];
-            let visited = Array.from({ length: ROWS }, () => Array(COLS).fill(false));
-
-            for (let y = 0; y < ROWS; y++) {
-                for (let x = 0; x < COLS; x++) {
-                    if (board[y][x] !== 0 && !visited[y][x]) {
-                        let connected = [];
-                        let color = board[y][x];
-                        let stack = [[x, y]];
-                        while (stack.length > 0) {
-                            let [cx, cy] = stack.pop();
-                            if (cx < 0 || cx >= COLS || cy < 0 || cy >= ROWS || visited[cy][cx] || board[cy][cx] !== color) continue;
-                            visited[cy][cx] = true;
-                            connected.push([cx, cy]);
+            if (sub.y >= 0) board[sub.y][sub.x] = currentPuyo
